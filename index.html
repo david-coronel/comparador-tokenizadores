@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contador de Tokens — Grandes Modelos</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #141b2d;
+      --surface-light: #1e2740;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: #0ea5e9;
+      --success: #4ade80;
+      --warning: #fbbf24;
+      --danger: #f87171;
+      --purple: #c084fc;
+      --font-mono: 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --font-sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+    .container { max-width: 1300px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 2rem; }
+    header h1 {
+      font-size: 2rem; font-weight: 800;
+      background: linear-gradient(135deg, var(--accent), var(--success));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 0.5rem;
+    }
+    header p { color: var(--text-muted); font-size: 1rem; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--surface-light);
+      border-radius: 1rem;
+      padding: 1.25rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+    }
+    .card h2 {
+      font-size: 1.1rem; margin-bottom: 1rem; color: var(--accent);
+      display: flex; align-items: center; gap: 0.5rem;
+    }
+    label { display: block; font-size: 0.875rem; color: var(--text-muted); margin-bottom: 0.35rem; margin-top: 0.75rem; }
+    select, textarea {
+      width: 100%; background: var(--bg); color: var(--text);
+      border: 1px solid var(--surface-light); border-radius: 0.5rem;
+      padding: 0.6rem 0.75rem; font-family: var(--font-sans); font-size: 0.95rem;
+      outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56,189,248,0.15); }
+    textarea { resize: vertical; min-height: 180px; font-family: var(--font-mono); line-height: 1.5; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+    .stat { background: var(--bg); border: 1px solid var(--surface-light); border-radius: 0.5rem; padding: 0.75rem; text-align: center; }
+    .stat .value { font-size: 1.4rem; font-weight: 700; color: var(--accent); }
+    .stat .label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 0.2rem; }
+    .tokens-display {
+      background: var(--bg); border: 1px solid var(--surface-light); border-radius: 0.5rem;
+      padding: 0.75rem; min-height: 200px; max-height: 500px; overflow-y: auto;
+      font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.6;
+      display: flex; flex-wrap: wrap; gap: 0.35rem; align-content: flex-start;
+    }
+    .token {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      padding: 0.25rem 0.5rem; border-radius: 0.35rem;
+      background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.2);
+      cursor: default; transition: transform 0.1s;
+    }
+    .token:hover { transform: translateY(-1px); background: rgba(56,189,248,0.15); }
+    .token .index { font-size: 0.65rem; color: var(--text-muted); user-select: none; background: rgba(255,255,255,0.06); padding: 0.05rem 0.2rem; border-radius: 0.2rem; }
+    .token .id { font-size: 0.65rem; color: var(--warning); user-select: none; font-weight: 700; }
+    .token .text { color: var(--text); word-break: break-all; }
+    .family-openai .token { background: rgba(56,189,248,0.08); border-color: rgba(56,189,248,0.25); }
+    .family-llama .token { background: rgba(192,132,252,0.08); border-color: rgba(192,132,252,0.25); }
+    .family-hf .token { background: rgba(74,222,128,0.08); border-color: rgba(74,222,128,0.25); }
+    .family-local .token { background: rgba(251,191,36,0.08); border-color: rgba(251,191,36,0.25); }
+    .btn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 1rem; border-radius: 0.5rem; border: none; font-size: 0.875rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s, transform 0.1s; }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-soft)); color: #fff; }
+    .btn-secondary { background: var(--surface-light); color: var(--text); }
+    .btn-success { background: linear-gradient(135deg, var(--success), #22c55e); color: #052e16; }
+    .actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap; }
+    .info-box { background: rgba(56,189,248,0.06); border-left: 3px solid var(--accent); padding: 0.75rem 1rem; border-radius: 0 0.5rem 0.5rem 0; margin-top: 1rem; font-size: 0.875rem; color: var(--text-muted); }
+    .info-box strong { color: var(--text); }
+    .info-box code { background: rgba(255,255,255,0.06); padding: 0.1rem 0.3rem; border-radius: 0.25rem; font-family: var(--font-mono); font-size: 0.8rem; }
+    .highlight-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem; }
+    .toggle-vis { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--text-muted); cursor: pointer; user-select: none; }
+    .toggle-vis input { accent-color: var(--accent); }
+    .empty-state { color: var(--text-muted); font-style: italic; width: 100%; text-align: center; padding: 2rem; }
+    .spinner { display: inline-block; width: 1rem; height: 1rem; border: 2px solid rgba(255,255,255,0.2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.6s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .badge { display: inline-block; padding: 0.15rem 0.4rem; border-radius: 0.25rem; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    .badge-exact { background: rgba(74,222,128,0.15); color: var(--success); }
+    .badge-est { background: rgba(251,191,36,0.15); color: var(--warning); }
+    footer { text-align: center; margin-top: 2rem; color: var(--text-muted); font-size: 0.8rem; }
+    .model-select-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    @media (max-width: 500px) { .model-select-row { grid-template-columns: 1fr; } }
+    .progress-bar { width: 100%; height: 6px; background: var(--surface-light); border-radius: 3px; margin-top: 0.5rem; overflow: hidden; display: none; }
+    .progress-bar.active { display: block; }
+    .progress-bar .fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--success)); width: 0%; transition: width 0.2s; border-radius: 3px; }
+    .truncated-notice { width: 100%; text-align: center; padding: 0.5rem; color: var(--warning); font-size: 0.8rem; font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🔤 Contador de Tokens</h1>
+      <p>Tokenizadores reales de grandes modelos: OpenAI, Meta LLaMA, HuggingFace y más</p>
+    </header>
+    <div class="grid">
+      <div class="card">
+        <h2>📝 Texto de Entrada</h2>
+        <label for="presetSelect">Texto precargado</label>
+        <select id="presetSelect">
+          <option value="" selected>-- Escribe tu propio texto --</option>
+          <option value="poema">Poema: "Mañana de invierno"</option>
+          <option value="codigo">Código Python: función factorial</option>
+          <option value="noticia">Noticia: avance tecnológico</option>
+          <option value="dialogo">Diálogo: conversación cotidiana</option>
+          <option value="codigo2">Código JavaScript: fetch API</option>
+          <option value="lorem">Lorem ipsum (párrafo largo)</option>
+          <option value="emoji">Texto con emojis 😀🚀🐱</option>
+          <option value="chat">Chat de soporte técnico</option>
+        </select>
+        <label for="userText">O ingresa tu texto aquí</label>
+        <textarea id="userText" placeholder="Escribe o pega tu texto aquí..."></textarea>
+        <div class="actions">
+          <button class="btn btn-primary" id="btnCount">▶ Contar tokens</button>
+          <button class="btn btn-secondary" id="btnClear">🗑 Limpiar</button>
+          <button class="btn btn-success" id="btnCopy">📋 Copiar resultado</button>
+        </div>
+        <div class="progress-bar" id="progressBar"><div class="fill" id="progressFill"></div></div>
+        <div class="info-box" id="strategyInfo">Selecciona una familia de modelo y presiona "Contar tokens".</div>
+      </div>
+      <div class="card">
+        <h2>⚙️ Tokenizador</h2>
+        <div class="model-select-row">
+          <div>
+            <label for="familySelect">Familia</label>
+            <select id="familySelect">
+              <option value="openai" selected>🟢 OpenAI</option>
+              <option value="llama">🟣 Meta LLaMA</option>
+              <option value="hf">🟡 HuggingFace</option>
+              <option value="local">🟠 Algoritmos locales</option>
+            </select>
+          </div>
+          <div>
+            <label for="modelSelect">Modelo / Estrategia</label>
+            <select id="modelSelect"></select>
+          </div>
+        </div>
+        <p class="strategy-desc" id="strategyDesc" style="font-size:0.85rem;color:var(--text-muted);margin-top:0.5rem;line-height:1.5;">Tokenizador real de OpenAI (o200k_base). Exacto al 100%.</p>
+        <div style="display:flex;gap:0.75rem;align-items:center;margin-top:0.5rem;flex-wrap:wrap;">
+          <label class="toggle-vis"><input type="checkbox" id="showIndices" checked> Índices</label>
+          <label class="toggle-vis"><input type="checkbox" id="showIds" checked> IDs</label>
+          <label class="toggle-vis"><input type="checkbox" id="visualizeTokens" checked> Visualizar tokens</label>
+        </div>
+        <div class="stats" id="statsBox" style="margin-top:0.75rem;">
+          <div class="stat"><div class="value" id="statTokens">0</div><div class="label">Tokens</div></div>
+          <div class="stat"><div class="value" id="statChars">0</div><div class="label">Caracteres</div></div>
+          <div class="stat"><div class="value" id="statWords">0</div><div class="label">Palabras</div></div>
+          <div class="stat"><div class="value" id="statUnique">0</div><div class="label">Tokens únicos</div></div>
+          <div class="stat"><div class="value" id="statTime">0ms</div><div class="label">Tiempo</div></div>
+        </div>
+        <label style="margin-bottom:0.5rem;margin-top:0.5rem;">Tokens visualizados</label>
+        <div class="tokens-display family-openai" id="tokensDisplay"><div class="empty-state">Los tokens aparecerán aquí</div></div>
+      </div>
+    </div>
+    <footer>Hecho con 💻 — Tokenizadores reales cargados directamente en el navegador</footer>
+  </div>
+  <script type="module">
+    import { AutoTokenizer } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
+
+    const MAX_DISPLAY = 2000;
+    const CHUNK_SIZE = 5000; // caracteres por chunk para procesamiento incremental
+
+    const PRESETS = {
+      poema: `La mañana de invierno se despierta tímida\nentre la niebla que envuelve los pinos.\nUn pájaro solitario traza su canto\nsobre el cristal helado de la ventana.\n\nEl sol, aún dormilón, asoma su mejilla dorada\ny pinta de rosa los tejados del pueblo.\nLas chimeneas susurran historias en humo\nmientras el café humea en la mesa de madera.`,
+      codigo: `def factorial(n):\n    """Calcula el factorial de un número entero positivo."""\n    if n < 0:\n        raise ValueError("El número debe ser positivo")\n    if n == 0 or n == 1:\n        return 1\n    result = 1\n    for i in range(2, n + 1):\n        result *= i\n    return result\n\n# Ejemplo de uso\nprint(factorial(5))  # Output: 120`,
+      noticia: `Científicos del MIT han desarrollado un nuevo algoritmo de inteligencia artificial capaz de predecir la estructura tridimensional de proteínas con una precisión sin precedentes. El sistema, denominado AlphaFold-Next, utiliza una arquitectura de transformadores híbridos combinada con modelos de física molecular.\n\n"Este avance podría acelerar el descubrimiento de fármacos en años", afirmó la Dra. Elena Vargas, directora del proyecto. La herramienta será de código abierto y estará disponible para investigadores de todo el mundo a partir del próximo mes.`,
+      dialogo: `—¿Has visto las llaves del coche? —preguntó Marta, rebuscando en el cajón de la entrada.\n—Creo que las dejé sobre la mesa de la cocina —respondió Carlos sin levantar la vista del periódico.\n—Aquí no están. ¿No las habrás llevado al jardín?\n—Imposible. Salí anoche y no las usé.\nMarta suspiró frustrada mientras el gato ronroneaba sobre el sofá, ajeno a la discusión.`,
+      codigo2: `async function fetchUserData(userId) {\n  try {\n    const response = await fetch(\`https://api.example.com/users/\${userId}\`);\n    if (!response.ok) {\n      throw new Error(\`HTTP error! status: \${response.status}\`);\n    }\n    const data = await response.json();\n    return { success: true, data };\n  } catch (error) {\n    console.error('Error fetching user:', error);\n    return { success: false, error: error.message };\n  }\n}\n\n// Uso\nfetchUserData(42).then(console.log);`,
+      lorem: `Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.\n\nSed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo inventore veritatis et quasi architecto beatae vitae dicta sunt explicabo.`,
+      emoji: `¡Hola! 👋 Me llamo Kimi 🤖 y me encanta procesar texto 📝.\nAquí hay algunos emojis divertidos: 🚀🐱🎉🌟🔥💻\n¿Sabías que los emojis pueden ser tokens muy interesantes? 😊\nUn emoji como 👨‍👩‍👧‍👦 puede estar compuesto por múltiples puntos de código Unicode.\n¡La tokenización es fascinante! 🧠✨`,
+      chat: `system: Eres un asistente útil y conciso.\nuser: ¿Cuál es la capital de Francia?\nassistant: La capital de Francia es París.\nuser: ¿Y cuántos habitantes tiene aproximadamente?\nassistant: El área metropolitana de París tiene aproximadamente 12 millones de habitantes.`
+    };
+
+    const MODELS = {
+      openai: {
+        name: 'OpenAI', badge: 'exact',
+        desc: 'Tokenizadores BPE oficiales de OpenAI. Exactos al 100%.',
+        options: [
+          { value: 'gpt-4o', label: 'GPT-4o / o1 / o3 (o200k_base)' },
+          { value: 'gpt-4', label: 'GPT-4 / GPT-3.5 (cl100k_base)' },
+          { value: 'gpt-3', label: 'GPT-3 Davinci (p50k_base)' },
+          { value: 'gpt-2', label: 'GPT-2 (r50k_base)' },
+        ]
+      },
+      llama: {
+        name: 'Meta LLaMA', badge: 'exact',
+        desc: 'Tokenizadores SentencePiece de Meta. Exactos para LLaMA 2 y 3.',
+        options: [
+          { value: 'llama2', label: 'LLaMA 2' },
+          { value: 'llama3', label: 'LLaMA 3 / 3.1' },
+        ]
+      },
+      hf: {
+        name: 'HuggingFace', badge: 'exact',
+        desc: 'Tokenizadores cargados desde HuggingFace vía Transformers.js. Primer uso descarga el vocabulario.',
+        options: [
+          { value: 'Xenova/gpt2', label: 'GPT-2' },
+          { value: 'Xenova/bert-base-uncased', label: 'BERT base uncased' },
+          { value: 'Xenova/roberta-base', label: 'RoBERTa base' },
+          { value: 'Xenova/t5-small', label: 'T5 small' },
+          { value: 'Xenova/mistral-7b-instruct', label: 'Mistral 7B Instruct' },
+        ]
+      },
+      local: {
+        name: 'Algoritmos locales', badge: 'est',
+        desc: 'Estrategias clásicas de tokenización implementadas en JavaScript puro. No corresponden a ningún modelo real.',
+        options: [
+          { value: 'word', label: 'Por palabras' },
+          { value: 'char', label: 'Por caracteres' },
+          { value: 'sentence', label: 'Por oraciones' },
+          { value: 'whitespace', label: 'Por espacios en blanco' },
+          { value: 'subword', label: 'Subword simulado (BPE)' },
+          { value: 'gpt-regex', label: 'Estilo GPT (regex)' },
+        ]
+      }
+    };
+
+    const LOCAL_STRATEGIES = {
+      word: { tokenize: (text) => (text.match(/\w+|[^\w\s]|\n/g) || []).map(t => ({ id: null, text: t })) },
+      char: { tokenize: (text) => Array.from(text).map(t => ({ id: null, text: t })) },
+      sentence: { tokenize: (text) => text.split(/(?<=[.!?])(?=\s+|$)/).map(s => s.trim()).filter(Boolean).map(t => ({ id: null, text: t })) },
+      whitespace: { tokenize: (text) => text.split(/\s+/).filter(Boolean).map(t => ({ id: null, text: t })) },
+      subword: {
+        tokenize: (text) => {
+          const words = text.split(/\s+/).filter(Boolean);
+          const tokens = [];
+          const prefixes = ['un','re','in','des','pre','sub','co','multi','anti','over'];
+          const suffixes = ['ing','ed','er','tion','sion','able','ible','mente','ción','dad'];
+          for (const word of words) {
+            let w = word;
+            for (const pref of prefixes) {
+              if (w.length > pref.length + 3 && w.toLowerCase().startsWith(pref)) {
+                tokens.push({id:null, text:w.slice(0,pref.length)});
+                w = w.slice(pref.length);
+                break;
+              }
+            }
+            let suffixed = false;
+            for (const suff of suffixes) {
+              if (w.length > suff.length + 3 && w.toLowerCase().endsWith(suff)) {
+                tokens.push({id:null, text:w.slice(0,w.length-suff.length)});
+                tokens.push({id:null, text:w.slice(w.length-suff.length)});
+                w = '';
+                suffixed = true;
+                break;
+              }
+            }
+            if (!suffixed && w.length > 0) {
+              if (w.length > 8) {
+                const mid = Math.floor(w.length/2);
+                tokens.push({id:null, text:w.slice(0,mid)});
+                tokens.push({id:null, text:w.slice(mid)});
+              } else {
+                tokens.push({id:null, text:w});
+              }
+            }
+          }
+          return tokens;
+        }
+      },
+      'gpt-regex': { tokenize: (text) => (text.match(/'(?:[sdmt]|re|ve|ll)|\w+|\d+\.?\d*|[^\w\s\d]|\n/g) || []).map(t => ({ id: null, text: t })) }
+    };
+
+    const $ = (id) => document.getElementById(id);
+    function escapeHtml(str) { return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src; s.onload = resolve; s.onerror = () => reject(new Error('No se pudo cargar ' + src));
+        document.head.appendChild(s);
+      });
+    }
+    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    const openaiScripts = {
+      'gpt-4o': { src: 'https://unpkg.com/gpt-tokenizer/dist/o200k_base.js', global: 'GPTTokenizer_o200k_base' },
+      'gpt-4':  { src: 'https://unpkg.com/gpt-tokenizer/dist/cl100k_base.js', global: 'GPTTokenizer_cl100k_base' },
+      'gpt-3':  { src: 'https://unpkg.com/gpt-tokenizer/dist/p50k_base.js', global: 'GPTTokenizer_p50k_base' },
+      'gpt-2':  { src: 'https://unpkg.com/gpt-tokenizer/dist/r50k_base.js', global: 'GPTTokenizer_r50k_base' },
+    };
+
+    async function getOpenAITokenizer(modelKey) {
+      const cfg = openaiScripts[modelKey];
+      if (!window[cfg.global]) await loadScript(cfg.src);
+      const api = window[cfg.global];
+      return {
+        encode: (text) => {
+          // Usar generator para textos largos, evitando bloqueo
+          if (api.encodeGenerator && text.length > CHUNK_SIZE) {
+            const ids = [];
+            for (const chunk of api.encodeGenerator(text)) {
+              ids.push(...chunk);
+            }
+            return ids.map(id => {
+              let txt = ''; try { txt = api.decode([id]); } catch(e) { txt = '�'; }
+              return { id, text: txt };
+            });
+          }
+          const ids = api.encode(text);
+          return ids.map(id => {
+            let txt = ''; try { txt = api.decode([id]); } catch(e) { txt = '�'; }
+            return { id, text: txt };
+          });
+        }
+      };
+    }
+
+    async function getLlamaTokenizer(version) {
+      if (version === 'llama2') {
+        if (!window.llamaTokenizer) await loadScript('https://belladoreai.github.io/llama-tokenizer-js/llama-tokenizer.js');
+        return {
+          encode: (text) => {
+            const ids = window.llamaTokenizer.encode(text);
+            return ids.map(id => {
+              let txt = ''; try { txt = window.llamaTokenizer.decode([id], false, false); } catch(e) { txt = '�'; }
+              return { id, text: txt };
+            });
+          }
+        };
+      } else {
+        if (!window.llama3Tokenizer) await loadScript('https://belladoreai.github.io/llama3-tokenizer-js/bundle/llama3-tokenizer-with-baked-data.js');
+        return {
+          encode: (text) => {
+            const ids = window.llama3Tokenizer.encode(text);
+            return ids.map(id => {
+              let txt = ''; try { txt = window.llama3Tokenizer.decode([id], false, false); } catch(e) { txt = '�'; }
+              return { id, text: txt };
+            });
+          }
+        };
+      }
+    }
+
+    const hfCache = {};
+    async function getHFTokenizer(modelId) {
+      if (!hfCache[modelId]) {
+        hfCache[modelId] = await AutoTokenizer.from_pretrained(modelId, { quantized: true });
+      }
+      const tok = hfCache[modelId];
+      return {
+        encode: (text) => {
+          const out = tok(text, { return_tensors: false });
+          const ids = Array.isArray(out.input_ids) ? out.input_ids : out.input_ids[0];
+          return ids.map(id => {
+            let txt = ''; try { txt = tok.decode([id], { skip_special_tokens: false }); } catch(e) { txt = '�'; }
+            return { id, text: txt };
+          });
+        }
+      };
+    }
+
+    const familySelect = $('familySelect');
+    const modelSelect = $('modelSelect');
+    const strategyDesc = $('strategyDesc');
+    const strategyInfo = $('strategyInfo');
+    const tokensDisplay = $('tokensDisplay');
+    const showIndices = $('showIndices');
+    const showIds = $('showIds');
+    const visualizeTokens = $('visualizeTokens');
+    const userText = $('userText');
+    const presetSelect = $('presetSelect');
+    const progressBar = $('progressBar');
+    const progressFill = $('progressFill');
+
+    function setProgress(pct) {
+      progressBar.classList.add('active');
+      progressFill.style.width = pct + '%';
+    }
+    function hideProgress() {
+      progressBar.classList.remove('active');
+      progressFill.style.width = '0%';
+    }
+
+    function populateModels() {
+      const fam = MODELS[familySelect.value];
+      modelSelect.innerHTML = '';
+      for (const opt of fam.options) {
+        const el = document.createElement('option');
+        el.value = opt.value; el.textContent = opt.label;
+        modelSelect.appendChild(el);
+      }
+      updateDesc();
+    }
+
+    function updateDesc() {
+      const fam = MODELS[familySelect.value];
+      const badge = fam.badge === 'exact' ? '<span class="badge badge-exact">Exacto</span>' : '<span class="badge badge-est">Estimado</span>';
+      strategyDesc.innerHTML = badge + ' ' + fam.desc;
+      tokensDisplay.className = 'tokens-display family-' + familySelect.value;
+    }
+
+    // Renderizado optimizado: fragment + límite
+    function renderTokens(tokens) {
+      if (!tokens.length) {
+        tokensDisplay.innerHTML = '<div class="empty-state">No hay tokens para mostrar</div>';
+        return;
+      }
+      const showIdx = showIndices.checked;
+      const showId = showIds.checked;
+      const limit = visualizeTokens.checked ? Math.min(tokens.length, MAX_DISPLAY) : 0;
+      const frag = document.createDocumentFragment();
+
+      for (let i = 0; i < limit; i++) {
+        const tok = tokens[i];
+        const span = document.createElement('span');
+        span.className = 'token';
+        const safeText = tok.text === '\n' ? '<span style="color:var(--warning)">↵</span>' : (escapeHtml(tok.text) || '<span style="opacity:0.5">␣</span>');
+        const idx = showIdx ? `<span class="index">${i}</span>` : '';
+        const idBadge = (showId && tok.id !== null) ? `<span class="id">#${tok.id}</span>` : '';
+        span.innerHTML = idx + idBadge + `<span class="text">${safeText}</span>`;
+        span.title = `Token ${i}${tok.id !== null ? ' ID:' + tok.id : ''}: ${escapeHtml(tok.text).replace(/"/g, '&quot;')}`;
+        frag.appendChild(span);
+      }
+
+      tokensDisplay.innerHTML = '';
+      tokensDisplay.appendChild(frag);
+
+      if (tokens.length > MAX_DISPLAY) {
+        const notice = document.createElement('div');
+        notice.className = 'truncated-notice';
+        notice.textContent = `... y ${(tokens.length - MAX_DISPLAY).toLocaleString()} tokens más no mostrados (desactiva "Visualizar tokens" para solo contar)`;
+        tokensDisplay.appendChild(notice);
+      }
+    }
+
+    let abortTokenize = false;
+
+    async function doTokenize() {
+      abortTokenize = false;
+      const text = userText.value;
+      const family = familySelect.value;
+      const model = modelSelect.value;
+      const t0 = performance.now();
+
+      if (!text) {
+        tokensDisplay.innerHTML = '<div class="empty-state">Ingresa texto para tokenizar</div>';
+        $('statTokens').textContent = '0';
+        $('statChars').textContent = '0';
+        $('statWords').textContent = '0';
+        $('statUnique').textContent = '0';
+        $('statTime').textContent = '0ms';
+        strategyInfo.textContent = 'Ingresa texto y selecciona un tokenizador.';
+        hideProgress();
+        return;
+      }
+
+      setProgress(10);
+      strategyInfo.innerHTML = '<span class="spinner"></span> Tokenizando...';
+      let tokens = [];
+      let error = null;
+
+      try {
+        if (family === 'openai') {
+          const tok = await getOpenAITokenizer(model);
+          setProgress(40);
+          await sleep(0); // yield
+          tokens = tok.encode(text);
+        } else if (family === 'llama') {
+          const tok = await getLlamaTokenizer(model);
+          setProgress(40);
+          await sleep(0);
+          tokens = tok.encode(text);
+        } else if (family === 'hf') {
+          const tok = await getHFTokenizer(model);
+          setProgress(40);
+          await sleep(0);
+          tokens = tok.encode(text);
+        } else {
+          tokens = LOCAL_STRATEGIES[model].tokenize(text);
+        }
+      } catch (e) {
+        error = e;
+        console.error(e);
+      }
+
+      if (abortTokenize) return;
+
+      if (error) {
+        hideProgress();
+        strategyInfo.innerHTML = `<span style="color:var(--danger)">Error: ${escapeHtml(error.message)}</span>`;
+        tokensDisplay.innerHTML = '<div class="empty-state">Error al tokenizar</div>';
+        return;
+      }
+
+      setProgress(70);
+      await sleep(0);
+
+      if (visualizeTokens.checked) {
+        renderTokens(tokens);
+      } else {
+        tokensDisplay.innerHTML = `<div class="empty-state">Visualización desactivada. Total: ${tokens.length.toLocaleString()} tokens.</div>`;
+      }
+
+      const chars = text.length;
+      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+      // Conteo de únicos optimizado con un Set limitado
+      const uniqueSet = new Set();
+      for (const t of tokens) {
+        if (t.id !== null) uniqueSet.add(t.id);
+        if (uniqueSet.size > 1000000) break; // límite de seguridad
+      }
+
+      const elapsed = Math.round(performance.now() - t0);
+      $('statTokens').textContent = tokens.length.toLocaleString();
+      $('statChars').textContent = chars.toLocaleString();
+      $('statWords').textContent = words.toLocaleString();
+      $('statUnique').textContent = uniqueSet.size.toLocaleString();
+      $('statTime').textContent = elapsed + 'ms';
+
+      const first = tokens.slice(0, 5).map(t => t.text === '\n' ? '↵' : t.text).join(', ');
+      strategyInfo.innerHTML = `<strong>${MODELS[family].name} — ${modelSelect.options[modelSelect.selectedIndex].text}</strong>: ${tokens.length.toLocaleString()} tokens en ${elapsed}ms.<br>Primeros tokens: <code>${escapeHtml(first)}</code>`;
+      hideProgress();
+    }
+
+    familySelect.addEventListener('change', populateModels);
+    modelSelect.addEventListener('change', updateDesc);
+
+    presetSelect.addEventListener('change', () => {
+      const key = presetSelect.value;
+      userText.value = key && PRESETS[key] ? PRESETS[key] : '';
+      doTokenize();
+    });
+
+    $('btnCount').addEventListener('click', doTokenize);
+    $('btnClear').addEventListener('click', () => { userText.value = ''; presetSelect.value = ''; doTokenize(); });
+
+    $('btnCopy').addEventListener('click', async () => {
+      const text = userText.value;
+      const family = familySelect.value;
+      const model = modelSelect.options[modelSelect.selectedIndex].text;
+      const tokenTexts = Array.from(tokensDisplay.querySelectorAll('.token .text')).map(el => el.textContent);
+      const ids = Array.from(tokensDisplay.querySelectorAll('.token .id')).map(el => el.textContent.replace('#',''));
+      const payload = [`Texto (${text.length} chars):`, text, '', `Tokenizador: ${MODELS[family].name} — ${model}`, `Tokens: ${tokenTexts.length}`, '', 'Tokens:', tokenTexts.join(' | '), ids.length ? '\nIDs:' : '', ids.length ? ids.join(', ') : ''].join('\n');
+      try {
+        await navigator.clipboard.writeText(payload);
+        const btn = $('btnCopy'); const old = btn.textContent;
+        btn.textContent = '✅ Copiado';
+        setTimeout(() => btn.textContent = old, 1500);
+      } catch (e) { alert('No se pudo copiar al portapapeles'); }
+    });
+
+    showIndices.addEventListener('change', () => { if (userText.value) doTokenize(); });
+    showIds.addEventListener('change', () => { if (userText.value) doTokenize(); });
+    visualizeTokens.addEventListener('change', () => { if (userText.value) doTokenize(); });
+
+    populateModels();
+  </script>
+</body>
+</html>

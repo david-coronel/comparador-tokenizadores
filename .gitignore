@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.env
+*.txt
+*.json
+*.html
+!index.html
+.vscode/
+.idea/
